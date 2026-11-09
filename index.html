@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>지적확정측량 내역 관리</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f9;--sf:#fff;--tx:#1d2733;--mu:#667;--bd:#d5dae1;--ac:#1f5fa8;--st:#eef3f9;--fs:14px;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15191f;--sf:#1e242c;--tx:#e8ecf1;--mu:#9aa4b2;--bd:#363e49;--ac:#6aa8ee;--st:#252d38;color-scheme:dark}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:var(--fs)/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;padding:12px}
+h1{font-size:1.4em;margin:0 0 8px}button,select,input{font:inherit;color:var(--tx);background:var(--sf);border:1px solid var(--bd);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button:hover{filter:brightness(.95)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}.mu{color:var(--mu);font-size:.85em}
+.sum{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chip{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:6px 12px}.chip b{display:block;font-size:1.25em;color:var(--ac)}
+.tabs button.on{background:var(--ac);color:#fff}
+.wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:5px 9px;border-bottom:1px solid var(--bd);text-align:left}th{background:var(--st);position:sticky;top:0}
+td.r,th.r{text-align:right}td.n{white-space:normal;min-width:240px}tbody tr:nth-child(even){background:var(--st)}tr.x{opacity:.55}
+.modal{display:none;position:fixed;inset:0;background:#0008;z-index:20;overflow:auto;padding:16px}.modal.show{display:block}
+.box{background:var(--sf);border-radius:10px;max-width:760px;margin:0 auto;padding:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+label{display:block;font-size:.85em;color:var(--mu)}label input,label select{width:100%;margin-top:2px}.cmp td,.cmp th{text-align:right}.cmp td:first-child,.cmp th:first-child{text-align:left}.cmp .g td{background:var(--st);font-weight:700}
+</style></head><body>
+<h1>지적확정측량 내역 관리 <span class="mu" id="bk"></span></h1>
+<div class="bar"><button class="p" onclick="openF()">+ 내역 추가</button><button onclick="openS()">통계</button>
+<button onclick="expX()">엑셀로 내려받기</button><button onclick="expJ()">백업 저장</button>
+<label style="display:inline"><input type="file" id="fj" accept=".json" hidden onchange="impJ(this)"><button onclick="fj.click()">백업 불러오기</button></label>
+<label style="display:inline"><input type="file" id="fc" accept=".csv" hidden onchange="impC(this)"><button onclick="fc.click()">CSV 불러오기</button></label>
+<button onclick="fz(-1)">글씨 −</button><button onclick="fz(1)">글씨 +</button></div>
+<div class="bar tabs" id="tabs"></div>
+<div class="sum" id="sum"></div>
+<div class="bar"><input id="q" placeholder="사업명·업체 검색" oninput="draw()" style="min-width:220px"><span class="mu" id="cnt"></span></div>
+<div class="wrap"><table><thead><tr><th>번호</th><th>사업명</th><th>공사</th><th>검사일</th><th>측량업체</th><th>구분</th><th class="r">종전</th><th class="r">확정</th><th class="r">면적(㎡)</th><th class="r">수수료(원)</th><th>주체</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<p class="mu">내역이 비어 있으면 “CSV 불러오기”(sample/sample_data.csv 참고) 또는 “내역 추가”로 시작하세요. 데이터는 이 브라우저에만 저장됩니다. 주기적으로 “백업 저장”을 눌러 파일로 보관하세요.</p>
+<div class="modal" id="mf"><div class="box"><h3 id="ft">내역 추가</h3><div class="grid" id="fg"></div><div class="bar"><button class="p" onclick="sv()">저장</button><button onclick="cl('mf')">취소</button></div></div></div>
+<div class="modal" id="ms"><div class="box" style="max-width:980px"><h3>지적확정측량 시장 비교표</h3>
+<div class="bar">비교연도 <select id="ya" onchange="cmp()"></select> vs <select id="yb" onchange="cmp()"></select>
+<button onclick="expS()">엑셀</button><button onclick="expH()">워드·한글용(HTML)</button><button onclick="cl('ms')">닫기</button></div>
+<div class="wrap"><table class="cmp" id="ct"></table></div><p class="mu">LX공사 = 업체명에 LX 또는 한국국토정보공사가 포함된 건. 도내 = 도내 소계(LX공사 + 민간업체).</p></div></div>
+<script>
+const SEED=[];
+const KEY="hwakjeong_v1",F=[["y","연도","number"],["src","검사 주체","sel:도,시군"],["no","성과교부 번호"],["name","사업명"],["plan","수행계획서 제출일"],["req","성과검사 요청일"],["gwan","공사구분","sel:사급,관급"],["date","검사일"],["dlv","교부일"],["co","측량업체"],["gu","구분","sel:도내,도외"],["bf","종전","number"],["af","확정","number"],["area","면적(㎡)","number"],["fee","수수료(원)","number"]];
+const AL={"연도":"y","검사주체":"src","성과교부번호":"no","사업명":"name","수행계획서제출일":"plan","성과검사요청일":"req","관급":"gwan","공사구분":"gwan","검사일":"date","교부일":"dlv","측량업체":"co","구분":"gu","종전":"bf","확정":"af","면적(제곱미터)":"area","면적(㎡)":"area","수수료(원)":"fee"};
+let D,Y="all",ED=null;const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=v=>(v===null||v===""||v===undefined||isNaN(+v))?null:+v,fmt=v=>v==null?"":(+v).toLocaleString("ko-KR",{maximumFractionDigits:1});
+try{const t=localStorage.getItem(KEY);D=t?JSON.parse(t):null}catch(e){}if(!Array.isArray(D))D=SEED.slice();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+const isLX=r=>/lx|한국국토정보공사/i.test(r.co||"");
+function st(y){const R=D.filter(r=>(y==="all"||r.y==y)&&r.fee>0),a=l=>({n:l.length,ar:l.reduce((s,r)=>s+(r.area||0),0)/1e3,fe:l.reduce((s,r)=>s+(r.fee||0),0)/1e6});
+const in_=R.filter(r=>r.gu==="도내");return{all:a(R),gw:a(R.filter(r=>r.gwan==="관급")),sa:a(R.filter(r=>r.gwan!=="관급")),in:a(in_),lx:a(in_.filter(isLX)),pv:a(in_.filter(r=>!isLX(r))),out:a(R.filter(r=>r.gu!=="도내"))}}
+const years=()=>[...new Set(D.map(r=>+r.y))].sort();
+function draw(){const ys=years();$("tabs").innerHTML=["all",...ys].map(y=>`<button class="${Y==y?"on":""}" onclick="Y='${y}';draw()">${y==="all"?"전체":y+"년"}</button>`).join("");
+const s=st(Y),c=(l,v)=>`<div class="chip">${l}<b>${v}</b></div>`;
+$("sum").innerHTML=c("지구수",s.all.n+"개")+c("면적(천㎡)",fmt(s.all.ar))+c("수수료(백만원)",fmt(s.all.fe))+c("관급",s.gw.n+"개 / "+fmt(s.gw.fe)+"백만")+c("도내",s.in.n+"개 / "+fmt(s.in.fe)+"백만")+c("LX공사",s.lx.n+"개")+c("도외",s.out.n+"개");
+const q=$("q").value.trim().toLowerCase(),L=D.filter(r=>(Y==="all"||r.y==Y)&&(!q||((r.name||"")+(r.co||"")).toLowerCase().includes(q)));
+$("cnt").textContent=L.length+"건";
+$("tb").innerHTML=L.map(r=>`<tr class="${r.fee>0?"":"x"}"><td>${esc(r.y%100)}-${esc(r.no)}</td><td class="n">${esc(r.name)}</td><td>${esc(r.gwan)}</td><td>${esc(r.date)}</td><td>${esc(r.co)}</td><td>${esc(r.gu)}</td><td class="r">${r.bf??""}</td><td class="r">${r.af??""}</td><td class="r">${fmt(r.area)}</td><td class="r">${fmt(r.fee)}</td><td>${esc(r.src)}</td><td><button onclick="openF(${r.id})">수정</button> <button onclick="del(${r.id})">삭제</button></td></tr>`).join("")}
+function cl(i){$(i).classList.remove("show")}
+function openF(id){ED=id||null;const r=D.find(x=>x.id==id)||{y:Y==="all"?new Date().getFullYear():+Y,src:"도",gwan:"사급",gu:"도내"};$("ft").textContent=id?"내역 수정":"내역 추가";
+$("fg").innerHTML=F.map(([k,l,t])=>`<label>${l}`+(t&&t.startsWith("sel")?`<select id="f_${k}">${t.slice(4).split(",").map(o=>`<option${r[k]==o?" selected":""}>${o}</option>`).join("")}</select>`:`<input id="f_${k}" type="${t||"text"}" step="any" value="${esc(r[k])}">`)+`</label>`).join("");$("mf").classList.add("show")}
+function sv(){const o=ED?D.find(x=>x.id==ED):{id:Math.max(0,...D.map(x=>x.id))+1};F.forEach(([k,,t])=>{const v=$("f_"+k).value;o[k]=t==="number"?num(v):v});o.y=o.y||new Date().getFullYear();o.area=o.area||0;o.fee=o.fee||0;if(!ED)D.push(o);save();cl("mf");draw()}
+function del(id){if(confirm("이 내역을 삭제할까요?")){D=D.filter(x=>x.id!=id);save();draw()}}
+async function dl(name,data){let d=null;try{if(window.claude&&claude.use)d=await claude.use("downloads")}catch(e){}
+if(d){try{await d.save({filename:name,data})}catch(e){if(e.code!=="declined")alert("저장 실패: "+(e.message||e.code));return}}
+else{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])),l=document.createElement("a");l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+try{localStorage.setItem("bk",new Date().toLocaleString("ko-KR"))}catch(e){}bk()}
+function bk(){let t="";try{t=localStorage.getItem("bk")}catch(e){}$("bk").textContent=t?"· 마지막 백업 "+t:"· 백업 기록 없음"}
+const stamp=()=>new Date().toISOString().slice(0,10).replace(/-/g,"");
+function expJ(){dl("확정측량_백업_"+stamp()+".json",JSON.stringify(D))}
+function wbOut(wb,name){if(typeof XLSX==="undefined"){alert("엑셀 모듈을 불러오지 못했습니다.");return}dl(name,XLSX.write(wb,{type:"array",bookType:"xlsx"}))}
+function expX(){const H=F.map(f=>f[1]),A=[H,...D.map(r=>F.map(([k])=>r[k]??""))],w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(A),"전체내역");wbOut(w,"확정측량_내역_"+stamp()+".xlsx")}
+function impJ(i){const f=i.files[0];if(!f)return;f.text().then(t=>{const a=JSON.parse(t);if(!Array.isArray(a))throw 0;if(confirm("현재 데이터를 백업 파일 내용("+a.length+"건)으로 바꿀까요?")){D=a;save();draw()}}).catch(()=>alert("올바른 백업 파일이 아닙니다.")).finally(()=>i.value="")}
+function csv(t){const R=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=h}else if(h=='"')q=true;else if(h==","){r.push(c);c=""}else if(h=="\n"){r.push(c.replace(/\r$/,""));R.push(r);r=[];c=""}else c+=h}if(c||r.length){r.push(c);R.push(r)}return R}
+function impC(i){const f=i.files[0];if(!f)return;f.arrayBuffer().then(b=>{let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){t=new TextDecoder("euc-kr").decode(b)}
+const R=csv(t.replace(/^\ufeff/,"")),H=R[0].map(h=>AL[h.replace(/\s/g,"")]||null);if(!H.includes("name"))throw 0;let m=Math.max(0,...D.map(x=>x.id)),n=0;
+R.slice(1).forEach(c=>{if(c.every(v=>!v.trim()))return;const o={id:++m,y:+Y||new Date().getFullYear(),src:"도",gwan:"사급",gu:"도내",area:0,fee:0};H.forEach((k,j)=>{if(!k)return;const v=(c[j]||"").trim();o[k]=["y","bf","af","area","fee"].includes(k)?num(v.replace(/,/g,"")):(k==="gwan"?(v==="관급"?"관급":"사급"):v)});D.push(o);n++});save();draw();alert(n+"건을 불러왔습니다.")}).catch(()=>alert("CSV 첫 줄에 사업명 열이 있어야 합니다. (내려받은 엑셀의 열 이름을 그대로 쓰면 됩니다)")).finally(()=>i.value="")}
+const G=[["시장규모 · 계","all"],["공사구분 · 관급","gw"],["공사구분 · 사급","sa"],["업무수주 · 도내(소계)","in"],["　└ LX공사","lx"],["　└ 민간업체","pv"],["업무수주 · 도외","out"]];
+function cmpRows(){const A=st($("ya").value),B=st($("yb").value),ya=$("ya").value,yb=$("yb").value;return{H:["구분",ya+"년 지구","면적(천㎡)","수수료(백만원)",yb+"년 지구","면적(천㎡)","수수료(백만원)","수수료 증감(백만원)"],R:G.map(([l,k])=>[l,A[k].n,+A[k].ar.toFixed(1),+A[k].fe.toFixed(1),B[k].n,+B[k].ar.toFixed(1),+B[k].fe.toFixed(1),+(B[k].fe-A[k].fe).toFixed(1)])}}
+function openS(){const ys=years(),o=ys.map(y=>`<option>${y}</option>`).join("");$("ya").innerHTML=o;$("yb").innerHTML=o;$("ya").value=ys[Math.max(0,ys.length-2)];$("yb").value=ys[ys.length-1];cmp();$("ms").classList.add("show")}
+function cmp(){const{H,R}=cmpRows();$("ct").innerHTML="<thead><tr>"+H.map(h=>`<th>${esc(h)}</th>`).join("")+"</tr></thead><tbody>"+R.map((r,i)=>`<tr${i%3==0&&i<1?' class="g"':""}>`+r.map((v,j)=>`<td>${j?fmt(v):esc(v)}</td>`).join("")+"</tr>").join("")+"</tbody>"}
+function expS(){const{H,R}=cmpRows(),w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([H,...R]),"비교표");wbOut(w,"확정측량_비교표_"+$("ya").value+"_"+$("yb").value+".xlsx")}
+function expH(){dl("확정측량_비교표.html",`<meta charset="utf-8"><h3>지적확정측량 시장 비교표</h3><table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:맑은 고딕">`+$("ct").innerHTML+"</table>")}
+draw();bk();
+</script></body></html>
