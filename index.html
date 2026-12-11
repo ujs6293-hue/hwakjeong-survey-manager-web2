@@ -44,7 +44,8 @@ let D,Y="all",ED=null;const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=v=>(v===null||v===""||v===undefined||isNaN(+v))?null:+v,fmt=v=>v==null?"":(+v).toLocaleString("ko-KR",{maximumFractionDigits:1});
 try{const t=localStorage.getItem(KEY);D=t?JSON.parse(t):null}catch(e){}if(!Array.isArray(D))D=SEED.slice();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+/* 저장 실패를 숨기지 않음(저장 공간 부족·저장 차단) — 같은 화면에서 한 번만 알림 */
+let saveWarned=false;function save(){try{localStorage.setItem(KEY,JSON.stringify(D));saveWarned=false}catch(e){if(!saveWarned){saveWarned=true;alert("이 브라우저에 자동 저장하지 못했습니다("+(e&&e.name==="QuotaExceededError"?"저장 공간 부족":"저장 차단")+").\n입력한 내용은 화면에 남아 있으니 지금 \u201c백업 저장\u201d으로 파일을 보관하세요.")}}}
 const isLX=r=>/lx|한국국토정보공사/i.test(r.co||"");
 function st(y){const R=D.filter(r=>(y==="all"||r.y==y)&&r.fee>0),a=l=>({n:l.length,ar:l.reduce((s,r)=>s+(r.area||0),0)/1e3,fe:l.reduce((s,r)=>s+(r.fee||0),0)/1e6});
 const in_=R.filter(r=>r.gu==="도내");return{all:a(R),gw:a(R.filter(r=>r.gwan==="관급")),sa:a(R.filter(r=>r.gwan!=="관급")),in:a(in_),lx:a(in_.filter(isLX)),pv:a(in_.filter(r=>!isLX(r))),out:a(R.filter(r=>r.gu!=="도내"))}}
